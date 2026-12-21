@@ -28,3 +28,12 @@ Security notes:
 - Every admin RPC checks pg_admins on the server for each request.
 - This panel does not call pg_state() (it advances game state).
 - No other balance editing, bet control, or round/result controls exist.
+
+الأدوار (010_roles_permissions.sql، شغّله بعد 009):
+  owner = كل شيء + الفريق | finance = مراجعة الإيداع والسحب | viewer = نظرة عامة وجولات ونشاط.
+  حماية المراجعة (موافقة/رفض) مفروضة في قاعدة البيانات. إخفاء الصفحات في الواجهة تنظيم فقط.
+  معاينة بدون صلاحيات: pages/overview.html?demo=1&role=finance (أو viewer / owner).
+
+إيقاف/تشغيل اللعبة (011_game_pause.sql، شغّله بعد كل ما سبق):
+  صفحة pages/game.html (للمالك فقط). الإيقاف بعد انتهاء الجولة الحالية، والتشغيل يبدأ جولة جديدة تلقائيًا.
+  لازم تستبدل ملفات اللعبة بنسخة plane-game-v55 عشان اللاعبين يشوفوا رسالة الإيقاف.
