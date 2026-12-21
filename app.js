@@ -46,16 +46,86 @@
   async function loadActivity() {
     const data = await rpc("pg_admin_activity", {p_limit: 100});
     $("activityRows").innerHTML = data?.length ? data.map(r =>
-      `<tr><td>${esc(r.admin_label)}</td><td>${esc(r.action)}</td><td>${esc(date(r.created_at))}</td></tr>`
+      `<tr><td>${esc(r.admin_label)}</td><td>${esc(ACT_LABEL[r.action] || r.action)}</td><td>${esc(date(r.created_at))}</td></tr>`
     ).join("") : '<tr><td colspan="3">لا توجد سجلات.</td></tr>';
   }
+
+  const DEP_TABS = [["pending","قيد المراجعة"],["approved","تمت الموافقة"],["rejected","مرفوضة"]];
+  const DEP_ST = {pending:"قيد المراجعة", approved:"تمت الموافقة", rejected:"مرفوض"};
+  const ACT_LABEL = {dashboard_opened:"فتح اللوحة", rounds_exported:"تصدير الجولات", deposit_approved:"موافقة على إيداع", deposit_rejected:"رفض إيداع"};
+  const money = (n) => Number(n ?? 0).toLocaleString("en-US", {maximumFractionDigits:2});
+  let depStatus = "pending";
+
+  async function depCounts() {
+    const rows = await rpc("pg_admin_deposits", {p_status:"all"});
+    const c = {pending:0, approved:0, rejected:0};
+    (rows || []).forEach(r => { if (c[r.status] !== undefined) c[r.status]++; });
+    const b = $("depBadge"); b.textContent = c.pending; b.classList.toggle("hidden", !c.pending);
+    return c;
+  }
+
+  async function loadDeposits() {
+    const [rows, c] = await Promise.all([rpc("pg_admin_deposits", {p_status: depStatus}), depCounts()]);
+    $("depTabs").innerHTML = DEP_TABS.map(([k,l]) =>
+      `<button data-s="${k}" class="${k===depStatus?"active":""}">${l} (${c[k]})</button>`).join("");
+    const list = rows || [];
+    $("depList").innerHTML = list.length ? list.map(d => `
+      <div class="dep ${esc(d.status)}" data-id="${esc(d.id)}">
+        <div>
+          <div class="dep-top"><span class="dep-who">${esc(d.username)}</span><span class="dep-st">${esc(DEP_ST[d.status])}</span></div>
+          <div class="dep-amt">${money(d.amount)} <small>ج.م</small></div>
+          <dl>
+            <dt>الطريقة</dt><dd>${esc(d.provider_name)}</dd>
+            <dt>حوّل إلى</dt><dd><span class="ltr">${esc(d.to_number)}</span></dd>
+            <dt>حوّل من</dt><dd><span class="ltr">${esc(d.from_number)}</span></dd>
+            <dt>رصيده الآن</dt><dd>${money(d.balance)} ج.م</dd>
+            <dt>وقت الطلب</dt><dd>${esc(date(d.created_at))}</dd>
+            ${d.note ? `<dt>ملاحظة</dt><dd>${esc(d.note)}</dd>` : ""}
+          </dl>
+        </div>
+        <div class="dep-img" data-path="${esc(d.proof_path)}" title="تكبير الصورة"></div>
+        ${d.status === "pending" ? `<div class="dep-acts"><button class="primary" data-a="ok">موافقة وإضافة الرصيد</button><button class="danger" data-a="no">رفض</button></div>` : ""}
+      </div>`).join("") : '<p class="muted" style="margin-top:22px">لا توجد طلبات هنا.</p>';
+    document.querySelectorAll(".dep-img").forEach(async el => {
+      const {data} = await client.storage.from("deposit-proofs").createSignedUrl(el.dataset.path, 900);
+      if (data && data.signedUrl) { el.style.backgroundImage = `url("${data.signedUrl}")`; el.dataset.url = data.signedUrl; }
+    });
+  }
+
+  $("depTabs").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-s]"); if (!b) return;
+    depStatus = b.dataset.s;
+    try { await loadDeposits(); } catch (err) { say($("depStatus"), err.message, true); }
+  });
+  $("depRefresh").addEventListener("click", async () => {
+    try { say($("depStatus"), ""); await loadDeposits(); } catch (err) { say($("depStatus"), err.message, true); }
+  });
+  $("depList").addEventListener("click", async (e) => {
+    const img = e.target.closest(".dep-img");
+    if (img && img.dataset.url) { $("lightbox").querySelector("img").src = img.dataset.url; $("lightbox").classList.remove("hidden"); return; }
+    const btn = e.target.closest("[data-a]"); if (!btn) return;
+    const card = btn.closest(".dep"), id = Number(card.dataset.id), ok = btn.dataset.a === "ok";
+    const who = card.querySelector(".dep-who").textContent, amt = card.querySelector(".dep-amt").firstChild.textContent.trim();
+    let note = null;
+    if (ok) { if (!confirm(`تأكيد الموافقة؟\nسيُضاف ${amt} ج.م إلى رصيد ${who}.`)) return; }
+    else { note = prompt("سبب الرفض (اختياري):"); if (note === null) return; }
+    card.querySelectorAll("button").forEach(x => x.disabled = true);
+    try {
+      await rpc("pg_admin_review_deposit", {p_id:id, p_approve:ok, p_note:note || null});
+      say($("depStatus"), ok ? "تمت الموافقة وأُضيف الرصيد." : "تم رفض الطلب.");
+    } catch (err) {
+      say($("depStatus"), /ALREADY_REVIEWED/.test(err.message) ? "تمت مراجعة هذا الطلب من قبل." : "تعذّر التنفيذ: " + err.message, true);
+    }
+    try { await loadDeposits(); await loadActivity(); } catch (_) {}
+  });
+  $("lightbox").addEventListener("click", () => $("lightbox").classList.add("hidden"));
 
   async function openDashboard() {
     const allowed = await rpc("pg_is_admin");
     if (allowed !== true) throw new Error("الحساب ده مش مضاف كمشرف في قاعدة البيانات.");
     showLoggedIn(true);
     await logAction("dashboard_opened");
-    await Promise.all([loadOverview(), loadRounds(), loadActivity()]);
+    await Promise.all([loadOverview(), loadRounds(), loadActivity(), depCounts().catch(() => {})]);
   }
 
   $("loginForm").addEventListener("submit", async (e) => {
@@ -81,7 +151,7 @@
   });
 
   $("refresh").addEventListener("click", async () => {
-    try { await loadOverview(); await loadRounds(); await loadActivity(); }
+    try { await loadOverview(); await loadRounds(); await loadActivity(); await depCounts(); }
     catch (err) { say(statusEl, err.message, true); }
   });
 
@@ -103,6 +173,7 @@
     document.querySelectorAll(".page").forEach(p => p.classList.add("hidden"));
     $(btn.dataset.page + "Page").classList.remove("hidden");
     try {
+      if (btn.dataset.page === "deposits") await loadDeposits();
       if (btn.dataset.page === "rounds") await loadRounds();
       if (btn.dataset.page === "activity") await loadActivity();
     } catch (err) { say(statusEl, err.message, true); }
