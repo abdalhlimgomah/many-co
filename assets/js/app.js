@@ -8,6 +8,7 @@ const RL = {owner:"مالك", finance:"مالية", viewer:"مشاهد"};
 const ACC = {overview:"ofv", deposits:"of", withdrawals:"of", rounds:"ofv", activity:"ofv", team:"o", game:"o"};
 const allowed = (k) => ACC[k].includes(ROLE[0]), CAN = {get req() { return ROLE !== "viewer"; }};
 if (PAGE === "login") { DEMO = false; try { sessionStorage.removeItem("pgdemo"); } catch (_) {} }
+const RECOVERY = /type=recovery/.test(location.hash), LINKERR = /error_code=|error=access_denied/.test(location.hash);
 const esc = (v) => String(v ?? "—").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const date = (v) => v ? new Date(v).toLocaleString("ar-EG") : "—";
 const money = (n) => Number(n ?? 0).toLocaleString("en-US", {maximumFractionDigits:2});
@@ -176,7 +177,23 @@ pages.team = async function () {
   $("#tl").onclick = async (e) => { if (!e.target.closest("[data-rm]")) return; const tr = e.target.closest("tr"); if (!confirm("حذف " + tr.children[0].textContent + " من المشرفين؟")) return; try { await rpc("pg_admin_remove", {p_user:tr.dataset.u}); await load(); } catch (x) { fail(x); } };
   await load();
 };
+async function recoveryView() {
+  $("#app").innerHTML = `<section class="login"><h1>كلمة مرور جديدة</h1><p class="mute">اكتب كلمة المرور الجديدة لحسابك.</p>
+    <form id="f"><label>كلمة المرور الجديدة<input id="p1" type="password" minlength="8" autocomplete="new-password" required></label><label>تأكيد كلمة المرور<input id="p2" type="password" minlength="8" autocomplete="new-password" required></label><button class="btn pri" type="submit">حفظ كلمة المرور</button></form>
+    <p class="msg" id="m" aria-live="polite"></p><a class="btn" href="index.html" style="width:100%;text-align:center">الرجوع لتسجيل الدخول</a></section>`;
+  const dead = (t) => { say($("#m"), t, 1); $("#f").remove(); };
+  if (LINKERR) return dead("الرابط انتهت صلاحيته أو اتستخدم قبل كده. اطلب رابط جديد من Supabase.");
+  const {data:{session}} = await client.auth.getSession();
+  if (!session) return dead("الرابط مش صالح. اطلب رابط جديد.");
+  $("#f").onsubmit = async (e) => { e.preventDefault();
+    if ($("#p1").value !== $("#p2").value) return say($("#m"), "كلمتا المرور مش متطابقتين.", 1);
+    const {error} = await client.auth.updateUser({password:$("#p1").value});
+    if (error) return say($("#m"), error.message, 1);
+    await client.auth.signOut(); history.replaceState(null, "", location.pathname);
+    say($("#m"), "تم تغيير كلمة المرور. جارٍ التحويل لتسجيل الدخول…"); setTimeout(() => location.replace(location.pathname), 1500); };
+}
 pages.login = async function () {
+  if (RECOVERY || LINKERR) return recoveryView();
   $("#app").innerHTML = `<section class="login"><h1>دخول المشرف</h1><p class="mute">استخدم حسابًا مضافًا إلى قائمة المشرفين.</p>
     <form id="f"><label>البريد الإلكتروني<input id="em" type="email" autocomplete="username" required></label><label>كلمة المرور<input id="pw" type="password" autocomplete="current-password" required></label><button class="btn pri" type="submit">دخول</button></form>
     <p class="msg" id="m" aria-live="polite"></p><a class="btn" href="pages/overview.html?demo=1" style="width:100%;text-align:center">معاينة بيانات تجريبية</a></section>`;
