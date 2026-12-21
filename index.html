@@ -12,7 +12,7 @@
 <body>
   <main class="shell">
     <header class="top">
-      <div><span class="eyebrow">PLANE GAME</span><h1>لوحة الإدارة</h1><p>مراقبة اللعبة ومراجعة طلبات الإيداع</p></div>
+      <div><span class="eyebrow">PLANE GAME</span><h1>لوحة الإدارة</h1><p>مراقبة اللعبة ومراجعة طلبات الإيداع والسحب</p></div>
       <button id="logout" class="secondary hidden">تسجيل الخروج</button>
     </header>
 
@@ -31,6 +31,7 @@
       <nav class="tabs">
         <button class="tab active" data-page="overview">نظرة عامة</button>
         <button class="tab" data-page="deposits">طلبات الإيداع <span id="depBadge" class="badge hidden">0</span></button>
+        <button class="tab" data-page="withdrawals">طلبات السحب <span id="wdBadge" class="badge hidden">0</span></button>
         <button class="tab" data-page="rounds">سجل الجولات</button>
         <button class="tab" data-page="activity">نشاط المشرفين</button>
       </nav>
@@ -50,6 +51,12 @@
         <div id="depList"></div>
         <p id="depStatus" class="message" aria-live="polite"></p>
       </section>
+      <section id="withdrawalsPage" class="page hidden">
+        <div class="section-head"><div><h2>طلبات السحب</h2><p class="muted">المبلغ يُخصم من رصيد اللاعب لحظة الطلب. حوّل المبلغ للرقم المعروض يدويًا ثم اضغط «تم التحويل — موافقة». الرفض يرجّع المبلغ للاعب.</p></div><button id="wdRefresh" class="secondary">تحديث</button></div>
+        <div class="subtabs" id="wdTabs"></div>
+        <div id="wdList"></div>
+        <p id="wdStatus" class="message" aria-live="polite"></p>
+      </section>
       <section id="roundsPage" class="page hidden">
         <div class="section-head"><div><h2>سجل الجولات</h2><p class="muted">عرض النتائج السابقة فقط.</p></div><button id="export" class="secondary">تصدير CSV</button></div>
         <div class="table-wrap"><table><thead><tr><th>رقم الجولة</th><th>الحالة</th><th>بداية الجولة</th><th>وقت الانتهاء</th><th>النتيجة النهائية</th></tr></thead><tbody id="roundRows"><tr><td colspan="5">لا توجد بيانات بعد.</td></tr></tbody></table></div>
@@ -60,7 +67,7 @@
       </section>
     </section>
     <div id="lightbox" class="lightbox hidden"><img alt=""></div>
-    <footer>لوحة إدارة مستقلة — الوحيد الذي يغيّر الأرصدة هو اعتماد طلب إيداع، ولا توجد أدوات للتحكم في الجولات أو الرهانات.</footer>
+    <footer>لوحة إدارة مستقلة — الوحيد الذي يغيّر الأرصدة هو اعتماد طلب إيداع أو رفض طلب سحب، ولا توجد أدوات للتحكم في الجولات أو الرهانات.</footer>
   </main>
 </body>
 </html>
