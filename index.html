@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Plane Admin</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div><span class="eyebrow">PLANE GAME</span><h1>لوحة الإدارة</h1><p>مراقبة وقراءة فقط</p></div>
+      <button id="logout" class="secondary hidden">تسجيل الخروج</button>
+    </header>
+
+    <section id="loginCard" class="panel login">
+      <h2>دخول المشرف</h2>
+      <p class="muted">استخدم حسابًا موجودًا في Supabase ومضافًا إلى قائمة المشرفين.</p>
+      <form id="loginForm">
+        <label>البريد الإلكتروني<input id="email" type="email" autocomplete="username" required></label>
+        <label>كلمة المرور<input id="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="primary">تسجيل الدخول</button>
+      </form>
+      <p id="loginMessage" class="message" aria-live="polite"></p>
+    </section>
+
+    <section id="dashboard" class="hidden">
+      <nav class="tabs">
+        <button class="tab active" data-page="overview">نظرة عامة</button>
+        <button class="tab" data-page="rounds">سجل الجولات</button>
+        <button class="tab" data-page="activity">نشاط المشرفين</button>
+      </nav>
+      <section id="overviewPage" class="page">
+        <div class="section-head"><div><h2>نظرة عامة</h2><p class="muted">إحصائيات مجمّعة فقط، دون بيانات حسابات فردية.</p></div><button id="refresh" class="secondary">تحديث</button></div>
+        <div class="stats">
+          <article class="stat"><span>إجمالي الحسابات</span><strong id="usersCount">—</strong></article>
+          <article class="stat"><span>إجمالي الجولات</span><strong id="roundsCount">—</strong></article>
+          <article class="stat"><span>الجولات المكتملة</span><strong id="crashedCount">—</strong></article>
+          <article class="stat"><span>إجمالي سجلات الرهانات</span><strong id="betsCount">—</strong></article>
+        </div>
+        <p id="status" class="message" aria-live="polite"></p>
+      </section>
+      <section id="roundsPage" class="page hidden">
+        <div class="section-head"><div><h2>سجل الجولات</h2><p class="muted">عرض النتائج السابقة فقط.</p></div><button id="export" class="secondary">تصدير CSV</button></div>
+        <div class="table-wrap"><table><thead><tr><th>رقم الجولة</th><th>الحالة</th><th>بداية الجولة</th><th>وقت الانتهاء</th><th>النتيجة النهائية</th></tr></thead><tbody id="roundRows"><tr><td colspan="5">لا توجد بيانات بعد.</td></tr></tbody></table></div>
+      </section>
+      <section id="activityPage" class="page hidden">
+        <div class="section-head"><div><h2>نشاط المشرفين</h2><p class="muted">تسجيل عمليات فتح اللوحة والتصدير.</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>المشرف</th><th>النشاط</th><th>التوقيت</th></tr></thead><tbody id="activityRows"><tr><td colspan="3">لا توجد سجلات بعد.</td></tr></tbody></table></div>
+      </section>
+    </section>
+    <footer>لوحة مراقبة مستقلة — لا تحتوي على أدوات تعديل اللعبة أو الأرصدة.</footer>
+  </main>
+</body>
+</html>
