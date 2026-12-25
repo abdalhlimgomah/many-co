@@ -5,7 +5,7 @@ let DEMO = false, client;
 try { if (location.search.includes("demo=1")) sessionStorage.pgdemo = "1"; if (location.search.includes("demo=0")) sessionStorage.removeItem("pgdemo"); DEMO = sessionStorage.pgdemo === "1"; } catch (_) {}
 let MISSING = false, ROLE = "owner"; try { const r = new URLSearchParams(location.search).get("role"); if (r) sessionStorage.pgrole = r; if (DEMO) ROLE = sessionStorage.pgrole || "owner"; } catch (_) {}
 const RL = {owner:"مالك", finance:"مالية", viewer:"مشاهد"};
-const ACC = {overview:"ofv", deposits:"of", withdrawals:"of", rounds:"ofv", activity:"ofv", team:"o", game:"o", rooms:"ofv"};
+const ACC = {overview:"ofv", deposits:"of", withdrawals:"of", rounds:"ofv", activity:"ofv", team:"o", accounts:"of", game:"o", rooms:"ofv"};
 const allowed = (k) => ACC[k].includes(ROLE[0]), CAN = {get req() { return ROLE !== "viewer"; }};
 if (PAGE === "login") { DEMO = false; try { sessionStorage.removeItem("pgdemo"); } catch (_) {} }
 const RECOVERY = /type=recovery/.test(location.hash), LINKERR = /error_code=|error=access_denied/.test(location.hash);
@@ -36,7 +36,10 @@ const D = {
     {admin_label:"support1@company.com",action:"withdrawal_approved",created_at:ago(2)},
     {admin_label:"manager@company.com",action:"dashboard_opened",created_at:ago(5)}]
 };
+const DEMO_ACC = ["mostafa_88","sara.k","nour_m"].map((u, i) => ({user_id:"a" + i, username:u, email:u + "@example.com", balance:[120,0,15][i], created_at:ago(50 * (i + 1)), frozen:i === 2, reason:i === 2 ? "إيصال مزيف" : null}));
 const demoRpc = (name, a) => {
+  if (name === "pg_admin_accounts") { const q = a.p_search.toLowerCase(); return DEMO_ACC.filter(x => (!a.p_only_frozen || x.frozen) && (x.username + " " + x.email).includes(q)); }
+  if (name === "pg_admin_set_frozen") { const q = a.p_ident.toLowerCase(), t = DEMO_ACC.find(x => [x.user_id, x.username, x.email].includes(q)); if (!t) throw new Error("USER_NOT_FOUND"); t.frozen = a.p_frozen; t.reason = a.p_reason; return t.username; }
   if (name === "pg_is_admin") return true;
   if (name === "pg_admin_role") return ROLE;
   if (name === "pg_admin_rooms_stats") return D.rooms;
@@ -66,6 +69,7 @@ const NAV = [
   ["overview","نظرة عامة","M3 12l9-8 9 8M5 10v10h14V10"],
   ["deposits","طلبات الإيداع","M12 4v12m0 0l-4-4m4 4l4-4M5 20h14"],
   ["withdrawals","طلبات السحب","M12 20V8m0 0l-4 4m4-4l4 4M5 4h14"],
+  ["accounts","الحسابات والتجميد","M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z"],
   ["rounds","سجل الجولات","M4 20V10m6 10V4m6 16v-7m4 7H2"],
   ["activity","نشاط المشرفين","M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z"],
   ["rooms","الغرف","M3 5h7v7H3zM14 5h7v7h-7zM3 15h7v5H3zM14 15h7v5h-7z"],
@@ -111,7 +115,7 @@ const pages = {
   },
   async activity() {
     shell("نشاط المشرفين", "سجل بعمليات المراجعة وفتح اللوحة والتصدير.");
-    const L = {dashboard_opened:"فتح اللوحة", rounds_exported:"تصدير الجولات", deposit_approved:"موافقة على إيداع", deposit_rejected:"رفض إيداع", withdrawal_approved:"موافقة على سحب", withdrawal_rejected:"رفض سحب", game_paused:"إيقاف اللعبة", game_resumed:"تشغيل اللعبة", room_paused:"إيقاف غرفة", room_resumed:"تشغيل غرفة"};
+    const L = {dashboard_opened:"فتح اللوحة", rounds_exported:"تصدير الجولات", deposit_approved:"موافقة على إيداع", deposit_rejected:"رفض إيداع", withdrawal_approved:"موافقة على سحب", withdrawal_rejected:"رفض سحب", game_paused:"إيقاف اللعبة", game_resumed:"تشغيل اللعبة", room_paused:"إيقاف غرفة", room_resumed:"تشغيل غرفة", account_frozen:"تجميد حساب", account_unfrozen:"فك تجميد حساب"};
     const rows = (await rpc("pg_admin_activity", {p_limit:100})) || [];
     $("#view").innerHTML = `<div class="tw"><table><thead><tr><th>المشرف</th><th>النشاط</th><th>التوقيت</th></tr></thead><tbody>${rows.length ? rows.map(r => `<tr><td>${esc(r.admin_label)}</td><td>${esc(L[r.action] || r.action)}</td><td>${esc(date(r.created_at))}</td></tr>`).join("") : `<tr><td colspan="3" class="empty">لا توجد سجلات.</td></tr>`}</tbody></table></div>`;
     badges();
@@ -190,6 +194,25 @@ pages.team = async function () {
   $("#tl").onchange = async (e) => { const t = e.target.closest("[data-r]"); if (!t) return; try { await rpc("pg_admin_set_role", {p_user:t.closest("tr").dataset.u, p_role:t.value}); say($("#msg"), "تم تحديث الدور."); } catch (x) { fail(x); await load(); } };
   $("#tl").onclick = async (e) => { if (!e.target.closest("[data-rm]")) return; const tr = e.target.closest("tr"); if (!confirm("حذف " + tr.children[0].textContent + " من المشرفين؟")) return; try { await rpc("pg_admin_remove", {p_user:tr.dataset.u}); await load(); } catch (x) { fail(x); } };
   await load();
+};
+pages.accounts = async function () {
+  shell("الحسابات والتجميد", "الحساب المجمّد لا يقدر يراهن ولا يودع ولا يسحب.", `<button class="btn" id="rf">تحديث</button>`);
+  $("#view").innerHTML = `<div class="panel"><h2>تجميد حساب</h2><form id="ff" style="display:flex;gap:10px;flex-wrap:wrap"><input id="fi" placeholder="ID أو اسم المستخدم أو البريد" required style="flex:1;min-width:220px"><input id="fr" placeholder="السبب (اختياري)" style="flex:1;min-width:180px"><button class="btn bad">تجميد</button></form></div>
+    <p class="msg" id="msg" aria-live="polite"></p>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;align-items:center"><input id="fs" type="search" placeholder="بحث في الحسابات" style="flex:1;min-width:220px"><label><input type="checkbox" id="fo"> المجمّدة فقط</label></div>
+    <div class="tw"><table><thead><tr><th>الحساب</th><th>البريد</th><th>الرصيد</th><th>تاريخ التسجيل</th><th>الحالة</th><th></th></tr></thead><tbody id="al"></tbody></table></div><p class="mute">يظهر أول 200 حساب. استخدم البحث للوصول لأي حساب.</p>`;
+  const ERR = {USER_NOT_FOUND:"مفيش حساب بالبيانات دي.", AMBIGUOUS_USER:"في أكتر من حساب مطابق، استخدم البريد.", FORBIDDEN:"ليس لديك صلاحية."};
+  const fail = (e) => say($("#msg"), ERR[(e.message || "").match(/[A-Z_]{6,}/)?.[0]] || e.message, 1);
+  let seq = 0, timer;
+  const load = async () => { const n = ++seq, rows = (await rpc("pg_admin_accounts", {p_search:$("#fs").value.trim(), p_only_frozen:$("#fo").checked})) || []; if (n !== seq) return;
+    $("#al").innerHTML = rows.length ? rows.map(r => `<tr data-u="${esc(r.user_id)}" data-n="${esc(r.username)}"><td>${esc(r.username)}</td><td>${/@players\.pgame\.app$/.test(r.email || "") ? "—" : esc(r.email)}</td><td>${money(r.balance)}</td><td>${esc(date(r.created_at))}</td><td>${r.frozen ? `<b style="color:#e5405a">مجمّد</b>${r.reason ? `<br><small class="mute">${esc(r.reason)}</small>` : ""}` : "نشط"}</td><td><button class="btn ${r.frozen ? "pri" : "bad"}" data-f="${r.frozen ? 0 : 1}">${r.frozen ? "فك التجميد" : "تجميد"}</button></td></tr>`).join("") : `<tr><td colspan="6" class="empty">لا توجد حسابات.</td></tr>`; };
+  const set = async (ident, to, reason) => { const name = await rpc("pg_admin_set_frozen", {p_ident:ident, p_frozen:to, p_reason:reason || null}); say($("#msg"), (to ? "تم تجميد الحساب " : "تم فك تجميد الحساب ") + name); await load(); };
+  $("#ff").onsubmit = async (e) => { e.preventDefault(); const id = $("#fi").value.trim(); if (!confirm("تجميد الحساب " + id + "؟")) return; try { await set(id, true, $("#fr").value); $("#fi").value = $("#fr").value = ""; } catch (x) { fail(x); } };
+  $("#al").onclick = async (e) => { const b = e.target.closest("[data-f]"); if (!b) return; const tr = b.closest("tr"), to = b.dataset.f === "1";
+    if (!confirm((to ? "تجميد " : "فك تجميد ") + tr.dataset.n + "؟")) return; b.disabled = true; try { await set(tr.dataset.u, to); } catch (x) { fail(x); b.disabled = false; } };
+  $("#fs").oninput = () => { clearTimeout(timer); timer = setTimeout(() => load().catch(fail), 300); };
+  $("#fo").onchange = $("#rf").onclick = () => load().catch(fail);
+  await load(); badges();
 };
 async function recoveryView() {
   $("#app").innerHTML = `<section class="login"><h1>كلمة مرور جديدة</h1><p class="mute">اكتب كلمة المرور الجديدة لحسابك.</p>
