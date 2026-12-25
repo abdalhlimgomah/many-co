@@ -3,9 +3,9 @@ const cfg = window.PG_ADMIN_CONFIG || {}, $ = (s) => document.querySelector(s);
 const ROOT = document.body.dataset.root || "", PAGE = document.body.dataset.page;
 let DEMO = false, client;
 try { if (location.search.includes("demo=1")) sessionStorage.pgdemo = "1"; if (location.search.includes("demo=0")) sessionStorage.removeItem("pgdemo"); DEMO = sessionStorage.pgdemo === "1"; } catch (_) {}
-let ROLE = "owner"; try { const r = new URLSearchParams(location.search).get("role"); if (r) sessionStorage.pgrole = r; if (DEMO) ROLE = sessionStorage.pgrole || "owner"; } catch (_) {}
+let MISSING = false, ROLE = "owner"; try { const r = new URLSearchParams(location.search).get("role"); if (r) sessionStorage.pgrole = r; if (DEMO) ROLE = sessionStorage.pgrole || "owner"; } catch (_) {}
 const RL = {owner:"مالك", finance:"مالية", viewer:"مشاهد"};
-const ACC = {overview:"ofv", deposits:"of", withdrawals:"of", rounds:"ofv", activity:"ofv", team:"o", game:"o", numbers:"o"};
+const ACC = {overview:"ofv", deposits:"of", withdrawals:"of", rounds:"ofv", activity:"ofv", team:"o", game:"o", rooms:"ofv"};
 const allowed = (k) => ACC[k].includes(ROLE[0]), CAN = {get req() { return ROLE !== "viewer"; }};
 if (PAGE === "login") { DEMO = false; try { sessionStorage.removeItem("pgdemo"); } catch (_) {} }
 const RECOVERY = /type=recovery/.test(location.hash), LINKERR = /error_code=|error=access_denied/.test(location.hash);
@@ -18,7 +18,6 @@ const say = (el, m, bad) => { el.textContent = m || ""; el.className = "msg" + (
 /* ---------- بيانات تجريبية (للمعاينة بدون صلاحيات) ---------- */
 const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
 const D = {
-  numbers: [{id:1,provider:"vf",number:"01000000001",active:true,is_current:true}],
   deposits: [
     {id:1,username:"mostafa_88",amount:500,status:"pending",provider_name:"فودافون كاش",to_number:"01012345678",from_number:"01155544433",balance:120,created_at:ago(1),note:null},
     {id:2,username:"sara.k",amount:1200,status:"pending",provider_name:"انستا باي",to_number:"01012345678",from_number:"01287654321",balance:0,created_at:ago(3),note:"تحويل من حساب أختي"},
@@ -29,6 +28,7 @@ const D = {
     {id:2,username:"hana_a",amount:400,status:"approved",provider_name:"انستا باي",to_number:"01544433322",balance:10,created_at:ago(30)},
     {id:3,username:"yasser_t",amount:150,status:"cancelled",provider_name:"فودافون كاش",to_number:"01077766655",balance:210,created_at:ago(40)}],
   rounds: Array.from({length:40}, (_, i) => { const p = i % 7 === 3 ? 1.04 : +(1 + ((i * 37) % 90) / 10 + (i % 5) * .6).toFixed(2); return {id:5040 - i, status:"crashed", started_at:ago(i * .1 + .1), crashed_at:ago(i * .1), crash_point:p}; }),
+  rooms: [1000,2000,3000,4000,5000,17000,20000,27000,34000].map((n, i) => ({room_id:i + 1, code:"room_" + n, label:"غرفة " + n, paused:false, players:[120,85,60,41,33,12,7,4,2][i], rounds_24h:[480,470,455,430,400,300,210,120,60][i], bets_24h:[2400,1900,1300,900,700,210,120,60,22][i], staked_24h:n * [30,22,15,9,6,4,3,2,1][i], paid_24h:n * [28.4,21.1,14.7,8.5,6.3,3.7,2.8,1.9,.9][i]})),
   game: {paused:false, round_id:5041, round_status:"flying"},
   team: [{user_id:"u1",email:"manager@company.com",role:"owner",created_at:ago(900)},{user_id:"u2",email:"support1@company.com",role:"finance",created_at:ago(300)},{user_id:"u3",email:"auditor@company.com",role:"viewer",created_at:ago(50)}],
   activity: [
@@ -38,11 +38,9 @@ const D = {
 };
 const demoRpc = (name, a) => {
   if (name === "pg_is_admin") return true;
-  if (name === "pg_admin_deposit_numbers") return D.numbers;
-  if (name === "pg_admin_add_deposit_number") { D.numbers.push({id:Date.now(), provider:a.p_provider, number:a.p_number, active:true}); return null; }
-  if (name === "pg_admin_set_deposit_number") { D.numbers.find(x => x.id === a.p_id).active = a.p_active; return null; }
-  if (name === "pg_admin_delete_deposit_number") { D.numbers = D.numbers.filter(x => x.id !== a.p_id); return null; }
   if (name === "pg_admin_role") return ROLE;
+  if (name === "pg_admin_rooms_stats") return D.rooms;
+  if (name === "pg_admin_set_room_paused") { const t = D.rooms.find(x => x.room_id === a.p_room); if (t) t.paused = a.p_paused; return null; }
   if (name === "pg_admin_game_status") return D.game;
   if (name === "pg_admin_set_paused") { D.game.paused = a.p_paused; if (a.p_paused) setTimeout(() => D.game.round_status = "crashed", 4000); else D.game.round_status = "waiting"; return null; }
   if (name === "pg_admin_team") return D.team;
@@ -70,7 +68,7 @@ const NAV = [
   ["withdrawals","طلبات السحب","M12 20V8m0 0l-4 4m4-4l4 4M5 4h14"],
   ["rounds","سجل الجولات","M4 20V10m6 10V4m6 16v-7m4 7H2"],
   ["activity","نشاط المشرفين","M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z"],
-  ["numbers","أرقام الإيداع","M7 3h10v18H7zM11 18h2"],
+  ["rooms","الغرف","M3 5h7v7H3zM14 5h7v7h-7zM3 15h7v5H3zM14 15h7v5h-7z"],
   ["game","التحكم باللعبة","M8 5v14l11-7z"],
   ["team","الفريق والصلاحيات","M16 19v-1a4 4 0 00-4-4H8a4 4 0 00-4 4v1M10 11a3 3 0 100-6 3 3 0 000 6zM20 19v-1a3 3 0 00-2-2.8"]];
 function shell(title, sub, actions = "") {
@@ -78,6 +76,7 @@ function shell(title, sub, actions = "") {
     ${NAV.filter(n => allowed(n[0])).map(([k,l,p]) => `<a href="${ROOT}pages/${k}.html" class="${k === PAGE ? "on" : ""}">${ic(p)}${l}${k === "deposits" || k === "withdrawals" ? `<span class="badge hidden" id="b-${k}"></span>` : ""}</a>`).join("")}
     <div class="sp"></div><button id="logout">تسجيل الخروج</button></nav>
     <main class="main">${DEMO ? `<div class="demo">وضع المعاينة: البيانات تجريبية ولا يتم الاتصال بقاعدة البيانات. <a href="?demo=0">إيقاف</a> — الدور: ${Object.keys(RL).map(r => `<a href="?role=${r}">${RL[r]}</a>`).join(" | ")}</div>` : ""}
+    ${MISSING ? `<div class="demo">قاعدة البيانات لسه ما اتحدّثتش بملف 010_roles_permissions.sql، فالأدوار غير مفعّلة وكل المشرفين بصلاحيات كاملة.</div>` : ""}
     <div class="head"><div><h1>${title}</h1><p class="mute">${sub}</p></div><div>${actions}</div></div><div id="view"></div></main>`;
   $("#logout").onclick = async () => { if (client) await client.auth.signOut(); sessionStorage.removeItem("pgdemo"); location.href = ROOT + "index.html"; };
   $("#lightbox").onclick = () => $("#lightbox").classList.add("hidden");
@@ -112,7 +111,7 @@ const pages = {
   },
   async activity() {
     shell("نشاط المشرفين", "سجل بعمليات المراجعة وفتح اللوحة والتصدير.");
-    const L = {dashboard_opened:"فتح اللوحة", rounds_exported:"تصدير الجولات", deposit_approved:"موافقة على إيداع", deposit_rejected:"رفض إيداع", withdrawal_approved:"موافقة على سحب", withdrawal_rejected:"رفض سحب", game_paused:"إيقاف اللعبة", game_resumed:"تشغيل اللعبة"};
+    const L = {dashboard_opened:"فتح اللوحة", rounds_exported:"تصدير الجولات", deposit_approved:"موافقة على إيداع", deposit_rejected:"رفض إيداع", withdrawal_approved:"موافقة على سحب", withdrawal_rejected:"رفض سحب", game_paused:"إيقاف اللعبة", game_resumed:"تشغيل اللعبة", room_paused:"إيقاف غرفة", room_resumed:"تشغيل غرفة"};
     const rows = (await rpc("pg_admin_activity", {p_limit:100})) || [];
     $("#view").innerHTML = `<div class="tw"><table><thead><tr><th>المشرف</th><th>النشاط</th><th>التوقيت</th></tr></thead><tbody>${rows.length ? rows.map(r => `<tr><td>${esc(r.admin_label)}</td><td>${esc(L[r.action] || r.action)}</td><td>${esc(date(r.created_at))}</td></tr>`).join("") : `<tr><td colspan="3" class="empty">لا توجد سجلات.</td></tr>`}</tbody></table></div>`;
     badges();
@@ -155,6 +154,15 @@ for (const kind of ["deposits", "withdrawals"]) pages[kind] = async function () 
   };
   await load();
 };
+pages.rooms = async function () {
+  shell("الغرف", "إحصائيات آخر 24 ساعة. كل غرفة بجولاتها ونتائجها المستقلة، وبنفس معادلة الاحتمالات.", `<button class="btn" onclick="location.reload()">تحديث</button>`);
+  const rows = (await rpc("pg_admin_rooms_stats")) || [];
+  $("#view").innerHTML = `<p class="msg" id="msg" aria-live="polite"></p><div class="tw"><table><thead><tr><th>الغرفة</th><th>اللاعبون</th><th>الجولات</th><th>الرهانات</th><th>إجمالي الرهانات</th><th>المدفوع</th><th>الفرق</th><th>الحالة</th><th></th></tr></thead><tbody>${rows.map(r => `<tr data-id="${esc(r.room_id)}"><td>${esc(r.label)}</td><td>${num(r.players)}</td><td>${num(r.rounds_24h)}</td><td>${num(r.bets_24h)}</td><td>${money(r.staked_24h)}</td><td>${money(r.paid_24h)}</td><td>${money(Number(r.staked_24h) - Number(r.paid_24h))}</td><td>${r.paused ? "موقوفة" : "تعمل"}</td><td>${ROLE === "owner" ? `<button class="btn ${r.paused ? "pri" : "bad"}" data-p="${r.paused ? 0 : 1}">${r.paused ? "تشغيل" : "إيقاف"}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+  $("#view").onclick = async (e) => { const b = e.target.closest("[data-p]"); if (!b) return; const tr = b.closest("tr"), to = b.dataset.p === "1";
+    if (!confirm((to ? "إيقاف " : "تشغيل ") + tr.children[0].textContent + "؟" + (to ? " ستتوقف بعد انتهاء الجولة الحالية." : ""))) return;
+    try { await rpc("pg_admin_set_room_paused", {p_room:Number(tr.dataset.id), p_paused:to}); await pages.rooms(); } catch (x) { say($("#msg"), x.message, 1); } };
+  badges();
+};
 pages.game = async function () {
   shell("التحكم باللعبة", "إيقاف الطيارة وتشغيلها من السيرفر. الإيقاف يحصل بعد انتهاء الجولة الحالية.");
   $("#view").innerHTML = `<div class="panel"><h2 id="gs">…</h2><p class="mute" id="gd"></p><div style="margin-top:14px"><button class="btn" id="gb"></button></div></div><p class="msg" id="msg" aria-live="polite"></p>`;
@@ -167,22 +175,6 @@ pages.game = async function () {
     if (!confirm(to ? "إيقاف اللعبة بعد انتهاء الجولة الحالية؟" : "تشغيل اللعبة وبدء جولة جديدة؟")) return;
     try { await rpc("pg_admin_set_paused", {p_paused:to}); say($("#msg"), to ? "تم طلب الإيقاف." : "تم التشغيل."); await load(); } catch (x) { say($("#msg"), x.message, 1); } };
   await load(); const t = setInterval(() => load().catch(() => clearInterval(t)), 3000);
-};
-pages.numbers = async function () {
-  shell("أرقام الإيداع", "الأرقام اللي اللاعب بيحوّل عليها. لو المحفظة فيها أكتر من رقم شغال، بيتبدلوا كل 15 دقيقة.");
-  const W = [["vf","فودافون كاش"],["et","اتصالات كاش"],["og","أورنج كاش"],["insta","انستا باي"]];
-  $("#view").innerHTML = `<p class="msg" id="msg" aria-live="polite"></p>` + W.map(([k, l]) => `<div class="panel" data-p="${k}"><h2>${l}</h2>
-    <form style="display:flex;gap:10px;flex-wrap:wrap"><input type="tel" inputmode="numeric" maxlength="11" pattern="01[0-9]{9}" title="11 رقم يبدأ بـ 01" placeholder="01xxxxxxxxx" required style="flex:1;min-width:200px"><button class="btn pri">إضافة رقم</button></form><div class="tw" style="margin-top:12px"><table><tbody></tbody></table></div></div>`).join("");
-  const load = async () => { const rows = (await rpc("pg_admin_deposit_numbers")) || [];
-    W.forEach(([k]) => { const l = rows.filter(r => r.provider === k);
-      $(`[data-p="${k}"] tbody`).innerHTML = l.length ? l.map(r => `<tr data-id="${esc(r.id)}"><td><span class="ltr">${esc(r.number)}</span></td><td>${!r.active ? "متوقف" : r.is_current ? "ظاهر للاعبين الآن" : "في الانتظار"}</td><td><button class="btn" data-a="t" data-on="${r.active ? 1 : ""}">${r.active ? "إيقاف" : "تشغيل"}</button> <button class="btn bad" data-a="d">حذف</button></td></tr>`).join("") : `<tr><td class="empty">مفيش أرقام، اللاعب مش هيقدر يحوّل على المحفظة دي.</td></tr>`; }); };
-  const run = async (name, args) => { try { await rpc(name, args); say($("#msg"), "تم الحفظ."); await load(); return true; }
-    catch (x) { say($("#msg"), /duplicate/.test(x.message) ? "الرقم ده مضاف قبل كده." : x.message, 1); return false; } };
-  $("#view").onsubmit = async (e) => { e.preventDefault(); const i = e.target.querySelector("input"); if (await run("pg_admin_add_deposit_number", {p_provider:e.target.closest("[data-p]").dataset.p, p_number:i.value.trim()})) i.value = ""; };
-  $("#view").onclick = (e) => { const b = e.target.closest("[data-a]"); if (!b) return; const id = Number(b.closest("tr").dataset.id);
-    if (b.dataset.a === "t") run("pg_admin_set_deposit_number", {p_id:id, p_active:!b.dataset.on});
-    else if (confirm("حذف الرقم؟")) run("pg_admin_delete_deposit_number", {p_id:id}); };
-  await load(); setInterval(() => load().catch(() => {}), 30000);
 };
 pages.team = async function () {
   shell("الفريق والصلاحيات", "أضف مشرفين وحدد ما يستطيع كل واحد فعله.");
@@ -234,7 +226,7 @@ pages.login = async function () {
       client = window.supabase.createClient(cfg.url, cfg.anonKey);
       if (PAGE !== "login") { const {data:{session}} = await client.auth.getSession(); if (!session) return location.replace(ROOT + "index.html"); try { if ((await rpc("pg_is_admin")) !== true) throw 0; } catch (_) { await client.auth.signOut(); return location.replace(ROOT + "index.html?denied=1"); } }
     }
-    if (PAGE !== "login") { if (!DEMO) ROLE = (await rpc("pg_admin_role")) || "viewer"; if (!allowed(PAGE)) return location.replace(ROOT + "pages/overview.html"); }
+    if (PAGE !== "login") { if (!DEMO) { try { ROLE = (await rpc("pg_admin_role")) || "viewer"; } catch (e) { if (!/Could not find the function/.test(e.message)) throw e; ROLE = "owner"; MISSING = true; } } if (!allowed(PAGE)) return location.replace(ROOT + "pages/overview.html"); }
     await pages[PAGE]();
   } catch (err) { const v = $("#view") || $("#app"); v.insertAdjacentHTML("afterbegin", `<p class="msg err">${esc(err.message)}</p>`); }
 })();
