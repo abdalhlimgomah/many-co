@@ -4,7 +4,7 @@ const ROOT = document.body.dataset.root || "", PAGE = document.body.dataset.page
 let DEMO = false, client;
 try { if (location.search.includes("demo=1")) sessionStorage.pgdemo = "1"; if (location.search.includes("demo=0")) sessionStorage.removeItem("pgdemo"); DEMO = sessionStorage.pgdemo === "1"; } catch (_) {}
 let MISSING = false, ROLE = "owner"; try { const r = new URLSearchParams(location.search).get("role"); if (r) sessionStorage.pgrole = r; if (DEMO) ROLE = sessionStorage.pgrole || "owner"; } catch (_) {}
-const RL = {owner:"مالك", finance:"مالية", viewer:"مشاهد"};
+const RL = {owner:"", finance:"", viewer:""};
 const ACC = {overview:"ofv", deposits:"of", withdrawals:"of", rounds:"ofv", activity:"ofv", team:"o", accounts:"of", profiles:"of", profile:"of", predictions:"of", messages:"of", numbers:"o", game:"o", rooms:"ofv"};
 const allowed = (k) => ACC[k].includes(ROLE[0]), CAN = {get req() { return ROLE !== "viewer"; }};
 if (PAGE === "login") { DEMO = false; try { sessionStorage.removeItem("pgdemo"); } catch (_) {} }
@@ -264,7 +264,7 @@ function shell(title, sub, actions = "") {
   $("#app").innerHTML = `<nav class="side"><div class="brand">لوحة الإدارة<small>Plane</small></div>
     ${NAV.filter(n => allowed(n[0])).map(([k,l,p]) => `<a href="${ROOT}pages/${k}.html" class="${k === PAGE ? "on" : ""}">${ic(p)}${l}${k === "deposits" || k === "withdrawals" ? `<span class="badge hidden" id="b-${k}"></span>` : ""}</a>`).join("")}
     <div class="sp"></div><button id="logout">تسجيل الخروج</button></nav>
-    <main class="main">${DEMO ? `<div class="demo">وضع المعاينة: البيانات تجريبية ولا يتم الاتصال بقاعدة البيانات. <a href="?demo=0">إيقاف</a> — الدور: ${Object.keys(RL).map(r => `<a href="?role=${r}">${RL[r]}</a>`).join(" | ")}</div>` : ""}
+    <main class="main">${DEMO ? `<div class="demo"> <a href="?demo=0"></a> — : ${Object.keys(RL).map(r => `<a href="?role=${r}">${RL[r]}</a>`).join(" | ")}</div>` : ""}
     ${MISSING ? `<div class="demo">قاعدة البيانات لسه ما اتحدّثتش بملف 010_roles_permissions.sql، فالأدوار غير مفعّلة وكل المشرفين بصلاحيات كاملة.</div>` : ""}
     <div class="head"><div><h1>${title}</h1><p class="mute">${sub}</p></div><div>${actions}</div></div><div id="view"></div></main>`;
   $("#logout").onclick = async () => { if (client) await client.auth.signOut(); sessionStorage.removeItem("pgdemo"); location.href = ROOT + "index.html"; };
@@ -949,8 +949,8 @@ async function recoveryView() {
 pages.login = async function () {
   if (RECOVERY || LINKERR) return recoveryView();
   $("#app").innerHTML = `<section class="login"><h1>دخول المشرف</h1><p class="mute">استخدم حسابًا مضافًا إلى قائمة المشرفين.</p>
-    <form id="f"><label>البريد الإلكتروني<input id="em" type="email" autocomplete="username" required></label><label>كلمة المرور<input id="pw" type="password" autocomplete="current-password" required></label><button class="btn pri" type="submit">دخول</button></form>
-    <p class="msg" id="m" aria-live="polite"></p><a class="btn" href="pages/overview.html?demo=1" style="width:100%;text-align:center">معاينة بيانات تجريبية</a></section>`;
+    <form id="f"><label>البريد الإلكتروني<input id="em" type="email" autocomplete="username" required></label><label>كلمة المرور<input id="pw" type="password" autocomplete="current-password" required></label><button class="btn pri" type="submit">_</button></form>
+    <p class="msg" id="m" aria-live="polite"></p><a class="btn" href="pages/overview.html?demo=1" style="width:100%;text-align:center">دخول </a></section>`;
   if (location.search.includes("denied")) say($("#m"), "الحساب ده مش مضاف كمشرف في قاعدة البيانات.", 1);
   $("#f").onsubmit = async (e) => { e.preventDefault(); say($("#m"), "جارٍ الدخول…");
     const {error} = await client.auth.signInWithPassword({email:$("#em").value.trim(), password:$("#pw").value});
